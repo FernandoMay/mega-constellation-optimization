@@ -1,0 +1,268 @@
+% =====================================================================
+%  基于进化算法的低轨卫星巨型星座多目标优化 — Beamer演示文稿
+%  Course: 智能优化方法
+%  Instructor: 路辉 教授 — 北京航空航天大学 (BUAA)
+%  Author: 费尔南多 (Fernando May Fuentes)
+% =====================================================================
+\documentclass[11pt,aspectratio=169]{beamer}
+\usetheme{Madrid}
+\usecolortheme{whale}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{multirow}
+\usepackage{subcaption}
+\usepackage{fontspec}
+\usepackage{xeCJK}
+\setCJKmainfont{Microsoft YaHei}
+\setCJKsansfont{Microsoft YaHei}
+
+\title[LEO星座优化]{基于进化算法的低轨卫星巨型星座多目标优化}
+\author{费尔南多 (Fernando May Fuentes)}
+\institute{北京航空航天大学 - BUAA}
+\date{2026\\
+\footnotesize{智能优化方法 \;|\; 路辉 教授}\\
+\footnotesize{LJ2502204 \;|\; fmayf@buaa.edu.cn}}
+
+\AtBeginSection{
+  \begin{frame}
+    \frametitle{大纲}
+    \tableofcontents[currentsection]
+  \end{frame}
+}
+
+\begin{document}
+
+\begin{frame}
+\titlepage
+\end{frame}
+
+\begin{frame}{大纲}
+\tableofcontents
+\end{frame}
+
+% ====================================================================
+\section{研究动机}
+% ====================================================================
+
+\begin{frame}{LEO巨型星座的崛起}
+\begin{columns}
+\column{0.55\textwidth}
+\textbf{来自太空的全球宽带}
+\begin{itemize}
+    \item Starlink：已发射超过12,000颗卫星
+    \item OneWeb：超过600颗卫星在轨运行
+    \item 中国"国网"：计划部署13,000颗卫星
+\end{itemize}
+\vspace{0.5em}
+\textbf{关键设计挑战：}
+\begin{enumerate}
+    \item 最大化\textbf{覆盖率}（全球覆盖）
+    \item 最小化\textbf{时延}（用户体验）
+    \item 最小化\textbf{成本}（经济可行性）
+\end{enumerate}
+\vspace{0.5em}
+这些目标\textbf{本质上是相互冲突的} $\Rightarrow$ 需要多目标优化！
+\column{0.4\textwidth}
+\centering
+\includegraphics[width=\textwidth]{fig5_ground_tracks.pdf}
+\end{columns}
+\end{frame}
+
+% ====================================================================
+\section{系统模型}
+% ====================================================================
+
+\begin{frame}{Walker-Delta星座几何构型}
+\begin{columns}
+\column{0.5\textwidth}
+\textbf{参数：}
+\begin{itemize}
+    \item $N_{\text{sat}}$：卫星总数
+    \item $P$：轨道平面数
+    \item $h$：轨道高度 [km]
+    \item $i$：轨道倾角 [$^\circ$]
+\end{itemize}
+\vspace{0.5em}
+\textbf{约束条件：}
+\begin{align*}
+    N_{\text{sat}} &\in [10, 500] \\
+    P &\in [1, \min(40, N_{\text{sat}})] \\
+    h &\in [300, 1500]~\text{km} \\
+    i &\in [0^\circ, 90^\circ] \\
+    N_{\text{sat}} &\bmod P = 0
+\end{align*}
+\column{0.5\textwidth}
+\textbf{覆盖条件：}
+\begin{itemize}
+    \item 最低仰角 $\varepsilon_{\text{min}} = 10^\circ$
+    \item 最大地面距离：
+\end{itemize}
+{\footnotesize
+\begin{equation*}
+    d_{\text{max}} = R_E\left(\frac{\pi}{2} - \varepsilon_{\text{min}} - \arcsin\left(\frac{R_E}{R_E+h}\cos\varepsilon_{\text{min}}\right)\right)
+\end{equation*}
+}
+\textbf{时延：}
+\begin{equation*}
+    \tau_{\text{RT}} = \frac{2}{c}\sqrt{(R_E+h)^2 - R_E^2}
+\end{equation*}
+\end{columns}
+\end{frame}
+
+% ====================================================================
+\section{优化建模}
+% ====================================================================
+
+\begin{frame}{三目标优化问题}
+\textbf{决策变量：} $\mathbf{x} = [N_{\text{sat}}, P, h, i]$
+
+\vspace{0.5em}
+\textbf{目标函数：}
+\begin{itemize}
+    \item $f_1(\mathbf{x}) = 1 - \gamma(\mathbf{x})$ \hfill \textbf{覆盖间隙}（最小化）
+    \item $f_2(\mathbf{x}) = \tau_{\text{RT}}(\mathbf{x})$ \hfill \textbf{时延}（最小化）
+    \item $f_3(\mathbf{x}) = N_{\text{sat}}/500$ \hfill \textbf{成本}（最小化）
+\end{itemize}
+
+\vspace{0.5em}
+\textbf{约束条件：}
+\begin{equation*}
+    g_1 = \max(0, 10 - N_{\text{sat}}) \leq 0,\quad
+    g_2 = \max(0, h - 1500, 300 - h) \leq 0
+\end{equation*}
+
+\vspace{0.5em}
+\textbf{解决方法：} 非支配排序遗传算法II (NSGA-II)
+\begin{itemize}
+    \item 种群大小：80，进化代数：20
+    \item SBX交叉（$p_c=0.9$，$\eta_c=20$）
+    \item 多项式变异（$p_m=0.1$，$\eta_m=20$）
+    \item 拥挤距离多样性保持
+\end{itemize}
+\end{frame}
+
+% ====================================================================
+\section{仿真结果}
+% ====================================================================
+
+\begin{frame}{Pareto前沿：覆盖率 vs 时延 vs 成本}
+\begin{columns}
+\column{0.5\textwidth}
+\centering
+\includegraphics[width=\textwidth]{fig1_pareto_front.pdf}
+\column{0.5\textwidth}
+\centering
+\includegraphics[width=\textwidth]{fig2_coverage_vs_altitude.pdf}
+\end{columns}
+\vspace{0.3em}
+\begin{itemize}
+    \item 20代进化后获得\textbf{60个非支配解}
+    \item 覆盖率：$N_{\text{sat}}$从10到320时，从19.3\%提升至59.3\%
+    \item 时延代价：11.6~ms $\to$ 37.4~ms
+    \item 较高轨道 $\Rightarrow$ 覆盖范围增大 $\Rightarrow$ 所需卫星减少
+\end{itemize}
+\end{frame}
+
+\begin{frame}{星座规模与轨道构型}
+\begin{columns}
+\column{0.5\textwidth}
+\centering
+\includegraphics[width=\textwidth]{fig3_constellation_size.pdf}
+
+\vspace{0.3em}
+\centering
+\includegraphics[width=\textwidth]{fig4_orbital_config.pdf}
+\end{columns}
+\vspace{0.3em}
+\begin{itemize}
+    \item \textbf{边际递减效应：} 10$\to$50颗卫星：覆盖率+27\%；100$\to$320颗卫星：仅+5\%
+    \item 最优区域：\textbf{100--200颗卫星}实现成本效益最优的全球覆盖
+\end{itemize}
+\end{frame}
+
+\begin{frame}{代表性Pareto最优设计}
+\centering
+\footnotesize
+\input{figures/pareto_summary.tex}
+\vspace{0.5em}
+\begin{block}{关键发现}
+最低时延设计（320颗卫星，187~km）比最低成本设计\textbf{大32倍}、\textbf{贵32倍}，但覆盖率仅提高\textbf{2.9倍}。最优折衷位于两者之间。
+\end{block}
+\end{frame}
+
+% ====================================================================
+\section{讨论与未来工作}
+% ====================================================================
+
+\begin{frame}{Research Ultra：未解决的挑战}
+\textbf{本工作的扩展：}
+\begin{enumerate}
+    \item \textbf{ISAC-JASC资源优化} — 基于深度强化学习的联合感知通信网络功率/带宽分配（基于ISAC论文）
+    \item \textbf{星座路由优化} — 基于蚁群算法的LEO星间链路动态路由
+    \item \textbf{通信安全优化} — 基于信任的鲁棒优化，用于干扰检测和自适应对抗
+\end{enumerate}
+
+\vspace{0.5em}
+\textbf{未来方向：}
+\begin{itemize}
+    \item 非均匀平面分布（放松$N_{\text{sat}} \bmod P = 0$约束）
+    \item 纳入星间链路拓扑优化~\cite{handley2018leo}
+    \item 动态流量路由~\cite{altman2021starlink}
+    \item 极低轨道（$<$400~km）大气阻力
+\end{itemize}
+\end{frame}
+
+\begin{frame}{结论}
+\begin{columns}
+\column{0.5\textwidth}
+\textbf{贡献：}
+\begin{itemize}
+    \item LEO巨型星座优化的NSGA-II框架
+    \item 三目标优化：覆盖率、时延、成本
+    \item 向量化蒙特卡罗覆盖评估引擎
+    \item 完整的Pareto前沿分析
+\end{itemize}
+\vspace{0.5em}
+\textbf{代码与论文：}
+\begin{itemize}
+    \item \href{https://github.com/FernandoMay/isac-jasc-ieee}{GitHub}
+    \item 中 / 英 / 西三语版本
+    \item 开源、可复现
+\end{itemize}
+\column{0.5\textwidth}
+\textbf{关键结果：}
+\begin{table}[h]
+\small
+\begin{tabular}{lcc}
+\toprule
+设计 & $N_{\text{sat}}$ & 覆盖率 \\
+\midrule
+最大覆盖 & 13 & 59.3\% \\
+最低时延 & 320 & 19.3\% \\
+最低成本 & 10 & 58.0\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+\vspace{0.3em}
+\textbf{最优区间：} 100--200颗卫星
+\end{columns}
+\end{frame}
+
+\begin{frame}
+\centering
+\vspace{2em}
+{\LARGE \textbf{谢谢！}}
+\vspace{2em}
+
+\url{https://github.com/FernandoMay/isac-jasc-ieee}
+
+\vspace{1em}
+\textit{基于进化算法的低轨卫星巨型星座多目标优化}
+
+\vspace{1em}
+\textbf{费尔南多 (Fernando May Fuentes)} \;|\; 北京航空航天大学 (BUAA)
+\end{frame}
+
+\end{document}
