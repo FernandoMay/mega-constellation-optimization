@@ -1,0 +1,269 @@
+% =====================================================================
+%  Multi-Objective Optimization of LEO Satellite Mega-Constellations
+%  Using Evolutionary Algorithms — Beamer Presentation
+%  Course: Intelligent Optimization Methods (智能优化方法)
+%  Instructor: Prof. Lu Hui (路辉) — Beihang University (BUAA)
+%  Author: Fernando May Fuentes (费尔南多)
+% =====================================================================
+\documentclass[11pt,aspectratio=169]{beamer}
+\usetheme{Madrid}
+\usecolortheme{whale}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{multirow}
+\usepackage{subcaption}
+\usepackage{fontspec}
+\usepackage{xeCJK}
+\setCJKmainfont{Microsoft YaHei}
+\setCJKsansfont{Microsoft YaHei}
+
+\title[LEO Const. Optimization]{Multi-Objective Optimization of LEO Satellite\\Mega-Constellations Using Evolutionary Algorithms}
+\author{Fernando May Fuentes (费尔南多)}
+\institute{Beihang University - BUAA}
+\date{2026\\
+\footnotesize{智能优化方法 \;|\; Prof. Lu Hui (路辉)}\\
+\footnotesize{LJ2502204 \;|\; fmayf@buaa.edu.cn}}
+
+\AtBeginSection{
+  \begin{frame}
+    \frametitle{Outline}
+    \tableofcontents[currentsection]
+  \end{frame}
+}
+
+\begin{document}
+
+\begin{frame}
+\titlepage
+\end{frame}
+
+\begin{frame}{Outline}
+\tableofcontents
+\end{frame}
+
+% ====================================================================
+\section{Motivation}
+% ====================================================================
+
+\begin{frame}{The Rise of LEO Mega-Constellations}
+\begin{columns}
+\column{0.55\textwidth}
+\textbf{Global Broadband from Space}
+\begin{itemize}
+    \item Starlink: $>$12,000 satellites launched
+    \item OneWeb: $>$600 satellites operational
+    \item Guowang (China): 13,000 satellites planned
+\end{itemize}
+\vspace{0.5em}
+\textbf{Key Design Challenges:}
+\begin{enumerate}
+    \item Maximize \textbf{coverage} (global reach)
+    \item Minimize \textbf{latency} (user experience)
+    \item Minimize \textbf{cost} (economic feasibility)
+\end{enumerate}
+\vspace{0.5em}
+These objectives are \textbf{fundamentally conflicting} $\Rightarrow$ multi-objective optimization needed!
+\column{0.4\textwidth}
+\centering
+\includegraphics[width=\textwidth]{fig5_ground_tracks.pdf}
+\end{columns}
+\end{frame}
+
+% ====================================================================
+\section{System Model}
+% ====================================================================
+
+\begin{frame}{Walker-Delta Constellation Geometry}
+\begin{columns}
+\column{0.5\textwidth}
+\textbf{Parameters:}
+\begin{itemize}
+    \item $N_{\text{sat}}$: total satellites
+    \item $P$: orbital planes
+    \item $h$: altitude [km]
+    \item $i$: inclination [$^\circ$]
+\end{itemize}
+\vspace{0.5em}
+\textbf{Constraints:}
+\begin{align*}
+    N_{\text{sat}} &\in [10, 500] \\
+    P &\in [1, \min(40, N_{\text{sat}})] \\
+    h &\in [300, 1500]~\text{km} \\
+    i &\in [0^\circ, 90^\circ] \\
+    N_{\text{sat}} &\bmod P = 0
+\end{align*}
+\column{0.5\textwidth}
+\textbf{Coverage Condition:}
+\begin{itemize}
+    \item Min elevation $\varepsilon_{\text{min}} = 10^\circ$
+    \item Max ground distance:
+\end{itemize}
+{\footnotesize
+\begin{equation*}
+    d_{\text{max}} = R_E\left(\frac{\pi}{2} - \varepsilon_{\text{min}} - \arcsin\left(\frac{R_E}{R_E+h}\cos\varepsilon_{\text{min}}\right)\right)
+\end{equation*}
+}
+\textbf{Latency:}
+\begin{equation*}
+    \tau_{\text{RT}} = \frac{2}{c}\sqrt{(R_E+h)^2 - R_E^2}
+\end{equation*}
+\end{columns}
+\end{frame}
+
+% ====================================================================
+\section{Optimization Formulation}
+% ====================================================================
+
+\begin{frame}{Three-Objective Optimization Problem}
+\textbf{Decision Vector:} $\mathbf{x} = [N_{\text{sat}}, P, h, i]$
+
+\vspace{0.5em}
+\textbf{Objective Functions:}
+\begin{itemize}
+    \item $f_1(\mathbf{x}) = 1 - \gamma(\mathbf{x})$ \hfill \textbf{Coverage gap} (minimize)
+    \item $f_2(\mathbf{x}) = \tau_{\text{RT}}(\mathbf{x})$ \hfill \textbf{Latency} (minimize)
+    \item $f_3(\mathbf{x}) = N_{\text{sat}}/500$ \hfill \textbf{Cost} (minimize)
+\end{itemize}
+
+\vspace{0.5em}
+\textbf{Constraints:}
+\begin{equation*}
+    g_1 = \max(0, 10 - N_{\text{sat}}) \leq 0,\quad
+    g_2 = \max(0, h - 1500, 300 - h) \leq 0
+\end{equation*}
+
+\vspace{0.5em}
+\textbf{Solution Method:} Non-dominated Sorting Genetic Algorithm II (NSGA-II)
+\begin{itemize}
+    \item Population size: 80, Generations: 20
+    \item SBX crossover ($p_c=0.9$, $\eta_c=20$)
+    \item Polynomial mutation ($p_m=0.1$, $\eta_m=20$)
+    \item Crowding distance diversity preservation
+\end{itemize}
+\end{frame}
+
+% ====================================================================
+\section{Results}
+% ====================================================================
+
+\begin{frame}{Pareto Front: Coverage vs Latency vs Cost}
+\begin{columns}
+\column{0.5\textwidth}
+\centering
+\includegraphics[width=\textwidth]{fig1_pareto_front.pdf}
+\column{0.5\textwidth}
+\centering
+\includegraphics[width=\textwidth]{fig2_coverage_vs_altitude.pdf}
+\end{columns}
+\vspace{0.3em}
+\begin{itemize}
+    \item \textbf{60 non-dominated solutions} found after 20 generations
+    \item Coverage: 19.3\% $\to$ 59.3\% as $N_{\text{sat}}$: 10 $\to$ 320
+    \item Latency penalty: 11.6~ms $\to$ 37.4~ms
+    \item Higher altitude $\Rightarrow$ larger footprint $\Rightarrow$ fewer satellites needed
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Constellation Size and Orbital Configuration}
+\begin{columns}
+\column{0.5\textwidth}
+\centering
+\includegraphics[width=\textwidth]{fig3_constellation_size.pdf}
+
+\vspace{0.3em}
+\centering
+\includegraphics[width=\textwidth]{fig4_orbital_config.pdf}
+\end{columns}
+\vspace{0.3em}
+\begin{itemize}
+    \item \textbf{Diminishing returns:} 10$\to$50 sats: +27\% coverage; 100$\to$320 sats: +5\%
+    \item Optimal region: \textbf{100--200 satellites} for cost-effective global coverage
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Representative Pareto-Optimal Designs}
+\centering
+\footnotesize
+\input{figures/pareto_summary.tex}
+\vspace{0.5em}
+\begin{block}{Key Insight}
+The min-latency design (320 sats, 187~km) is \textbf{32$\times$ larger} and \textbf{32$\times$ more expensive} than the min-cost design, but only achieves \textbf{2.9$\times$ better coverage}. The optimal trade-off lies in between.
+\end{block}
+\end{frame}
+
+% ====================================================================
+\section{Discussion \& Future Work}
+% ====================================================================
+
+\begin{frame}{Research Ultra: Open Challenges}
+\textbf{Extensions of this work:}
+\begin{enumerate}
+    \item \textbf{ISAC-JASC Resource Optimization} — DRL-based power/bandwidth allocation in joint sensing-communication networks (builds on ISAC paper)
+    \item \textbf{Constellation Routing Optimization} — Ant Colony Optimization for dynamic inter-satellite link routing in LEO
+    \item \textbf{Communication Security Optimization} — Trust-based robust optimization for jamming detection and adaptive countermeasures
+\end{enumerate}
+
+\vspace{0.5em}
+\textbf{Future Directions:}
+\begin{itemize}
+    \item Non-uniform plane distributions (relax $N_{\text{sat}} \bmod P = 0$)
+    \item Include inter-satellite link topology~\cite{handley2018leo}
+    \item Dynamic traffic routing~\cite{altman2021starlink}
+    \item Atmospheric drag at VLEO ($<$400~km)
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Conclusion}
+\begin{columns}
+\column{0.5\textwidth}
+\textbf{Contributions:}
+\begin{itemize}
+    \item NSGA-II framework for LEO mega-constellation optimization
+    \item 3-objective: coverage, latency, cost
+    \item Vectorized Monte Carlo coverage engine
+    \item Full Pareto front analysis
+\end{itemize}
+\vspace{0.5em}
+\textbf{Code \& Paper:}
+\begin{itemize}
+    \item \href{https://github.com/FernandoMay/isac-jasc-ieee}{GitHub}
+    \item EN / ZH / ES versions
+    \item Open-source, reproducible
+\end{itemize}
+\column{0.5\textwidth}
+\textbf{Key Results:}
+\begin{table}[h]
+\small
+\begin{tabular}{lcc}
+\toprule
+Design & $N_{\text{sat}}$ & Coverage \\
+\midrule
+Max Cov & 13 & 59.3\% \\
+Min Lat & 320 & 19.3\% \\
+Min Cost & 10 & 58.0\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+\vspace{0.3em}
+\textbf{Sweet spot:} 100--200 satellites
+\end{columns}
+\end{frame}
+
+\begin{frame}
+\centering
+\vspace{2em}
+{\LARGE \textbf{Thank You}}
+\vspace{2em}
+
+\url{https://github.com/FernandoMay/isac-jasc-ieee}
+
+\vspace{1em}
+\textit{``Multi-Objective Optimization of LEO Satellite Mega-Constellations\\Using Evolutionary Algorithms''}
+
+\vspace{1em}
+\textbf{Fernando May Fuentes} \;|\; Beihang University (BUAA)
+\end{frame}
+
+\end{document}

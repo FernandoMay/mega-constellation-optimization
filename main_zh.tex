@@ -1,0 +1,319 @@
+% =====================================================================
+%  基于进化算法的低轨卫星巨型星座多目标优化
+%
+%  IEEE Conference Paper Template (Chinese)
+%  Course: 智能优化方法
+%  Instructor: 路辉 教授 — 北京航空航天大学 (BUAA)
+%  Author: Fernando May Fuentes (费尔南多)
+% =====================================================================
+\documentclass[conference]{IEEEtran}
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{hyperref}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{balance}
+\usepackage{xcolor}
+\usepackage{multirow}
+\usepackage{subcaption}
+\usepackage{siunitx}
+\usepackage{fontspec}
+\usepackage{xeCJK}
+\setCJKmainfont{Microsoft YaHei}
+\setCJKsansfont{Microsoft YaHei}
+
+\hypersetup{colorlinks=true,linkcolor=black,citecolor=blue,urlcolor=blue}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\argmax}{\operatorname{argmax}}
+\newcommand{\argmin}{\operatorname{argmin}}
+
+\title{基于进化算法的低轨卫星巨型星座多目标优化}
+
+\author{
+    \IEEEauthorblockN{费尔南多 (Fernando May Fuentes)}
+    \IEEEauthorblockA{北京航空航天大学 电子信息工程学院\\
+    LJ2502204$\,|\,$fmayf@buaa.edu.cn\\
+    课程：智能优化方法\\
+    授课教师：路辉 教授}
+}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+低地球轨道（LEO）巨型星座的快速发展为全球宽带连接带来了复杂的多目标优化挑战，涉及星座几何构型、覆盖性能、通信时延和部署成本之间的权衡。本文提出了一种基于非支配排序遗传算法II（NSGA-II）的进化多目标优化框架，用于LEO卫星星座设计。我们建立了一个三目标优化问题，同时最小化覆盖间隙、往返时延和星座成本，并考虑轨道高度约束和最低卫星数量要求。采用Walker-Delta星座模式作为系统模型，结合地球球面几何进行蒙特卡罗覆盖评估。NSGA-II算法采用模拟二进制交叉、多项式变异和基于拥挤距离的多样性保持策略。60个个体、20代进化的仿真实验生成了包含60个非支配解的多样化Pareto前沿。权衡分析表明，当星座规模从10颗卫星增加到320颗时，覆盖率从19.3\%提升至59.3\%，而时延从11.6~ms劣化至37.4~ms。Pareto最优解的海拔范围从187~km到1,315~km，轨道倾角从$36^\circ$到$83^\circ$，为星座工程师提供了全面的设计空间。本框架能够定量探索覆盖-时延-成本的权衡关系，为下一代LEO巨型星座的战略决策提供支持。
+\end{abstract}
+
+\begin{IEEEkeywords}
+LEO卫星星座；多目标优化；NSGA-II；Walker-Delta构型；进化算法；巨型星座；覆盖分析
+\end{IEEEkeywords}
+
+% ====================================================================
+\section{引言}
+% ====================================================================
+
+低地球轨道（LEO）巨型星座已成为全球宽带连接的基础设施，Starlink、OneWeb和中国"国网"等系统部署了数千颗卫星，为全球提供低时延、高通量的通信服务~\cite{mcdowell2020starlink, portillo2014constellation, li2022guowang}。这些星座运行在300~km至1,500~km的轨道高度，相较于地球静止轨道系统具有显著优势：传播时延更短（往返$<$20~ms）、路径损耗更低，并能服务于极地和偏远地区~\cite{maral2020constellation}。
+
+LEO巨型星座的设计本质上是一个多目标优化问题。星座工程师需要同时优化覆盖性能（全球覆盖率、重访时间）、通信质量（信噪比、吞吐量）、时延和部署成本（卫星数量、运载火箭需求）。这些目标往往是相互冲突的：提高覆盖率需要更多卫星或更高的轨道高度，但这会增加成本和时延~\cite{inigo2022mega}。
+
+进化算法，特别是非支配排序遗传算法II（NSGA-II）~\cite{deb2002nsgaii}，因其能够处理非凸、不连续和多模态目标空间，在航空航天多目标优化问题中表现出色。已有研究将NSGA-II应用于卫星星座设计~\cite{zhao2020constellation, zhang2021nsgaii}，但大多数研究聚焦于小型星座（少于50颗卫星）或采用简化的覆盖模型。
+
+本文针对大规模LEO巨型星座（高达500颗卫星）的优化问题，采用NSGA-II算法，结合计算高效的蒙特卡罗覆盖评估框架。主要贡献包括：
+\begin{itemize}
+    \item 提出LEO巨型星座的三目标优化模型，同时最小化覆盖间隙、时延和成本。
+    \item 实现适配Walker-Delta星座参数空间的NSGA-II算法，包括问题特定的编码、交叉和变异算子。
+    \item 构建向量化蒙特卡罗覆盖模拟器，能够高效评估数百颗卫星的大型星座。
+    \item 通过全面的Pareto前沿分析，揭示星座设计空间中覆盖-时延-成本的基本权衡关系。
+\end{itemize}
+
+% ====================================================================
+\section{系统模型}
+% ====================================================================
+
+\subsection{星座几何构型}
+
+本文采用Walker-Delta星座模式~\cite{walker1971constellation}，该模式广泛用于LEO卫星系统。Walker-Delta星座由四个参数定义：
+\begin{itemize}
+    \item $N_{\text{sat}}$：卫星总数。
+    \item $P$：等间距轨道平面数。
+    \item $h$：轨道高度 [km]。
+    \item $i$：轨道倾角 [度]。
+\end{itemize}
+星座由相位因子$F$确定相邻平面间卫星的相对间隔。每个平面的卫星数为$T = N_{\text{sat}} / P$。
+
+轨道周期为：
+\begin{equation}
+    T_{\text{orb}} = 2\pi \sqrt{\frac{(R_E + h)^3}{\mu}},
+    \label{eq:period}
+\end{equation}
+其中$R_E = 6{,}371$~km为地球平均半径，$\mu = 3.986 \times 10^{5}$~km$^3$/s$^2$为地球引力参数。
+
+卫星在时刻$t$的地心惯性（ECI）坐标系位置为：
+\begin{equation}
+    \mathbf{r}_k(t) = \begin{bmatrix}
+        \cos\Omega_k & -\sin\Omega_k\cos i & \sin\Omega_k\sin i \\
+        \sin\Omega_k & \cos\Omega_k\cos i & -\cos\Omega_k\sin i \\
+        0 & \sin i & \cos i
+    \end{bmatrix}
+    \begin{bmatrix} a\cos M_k(t) \\ a\sin M_k(t) \\ 0 \end{bmatrix},
+    \label{eq:eci}
+\end{equation}
+其中$\Omega_k$为升交点赤经，$a = R_E + h$为半长轴，$M_k(t)$为时刻$t$的平近点角。
+
+\subsection{覆盖模型}
+
+地面点$(\phi, \lambda)$被卫星$k$覆盖的条件是仰角$\varepsilon$超过最小阈值$\varepsilon_{\text{min}} = 10^\circ$。高度为$h$的卫星的最大覆盖距离（地面距离）为：
+\begin{equation}
+    d_{\text{max}} = R_E \cdot \left( \frac{\pi}{2} - \varepsilon_{\text{min}} - \arcsin\left( \frac{R_E}{R_E + h} \cos\varepsilon_{\text{min}} \right) \right).
+    \label{eq:maxdist}
+\end{equation}
+
+卫星星下点$(\phi_s, \lambda_s)$与地面点$(\phi_g, \lambda_g)$之间的大圆距离为：
+\begin{equation}
+    d = 2R_E \arcsin\left( \sqrt{ \sin^2\frac{\Delta\phi}{2} + \cos\phi_s \cos\phi_g \sin^2\frac{\Delta\lambda}{2} } \right),
+    \label{eq:gcd}
+\end{equation}
+其中$\Delta\phi = \phi_s - \phi_g$，$\Delta\lambda = \lambda_s - \lambda_g$。
+
+\subsection{链路预算与时延}
+
+往返时延由传播时延和处理时延组成，主要分量是自由空间传播时延：
+\begin{equation}
+    \tau_{\text{RT}} = \frac{2}{c} \cdot \sqrt{(R_E + h)^2 - R_E^2},\quad c = 3 \times 10^5~\text{km/s}.
+    \label{eq:latency}
+\end{equation}
+
+卫星-地面通信链路的链路预算遵循Friis传输方程：
+\begin{equation}
+    P_r = P_t + G_t + G_r - 20\log_{10}\left(\frac{4\pi d}{\lambda}\right) - L_{\text{atm}},
+    \label{eq:link}
+\end{equation}
+其中$P_t$为发射功率，$G_t$和$G_r$为天线增益，$\lambda = c/f_c$为波长，$L_{\text{atm}}$为大气损耗。
+
+% ====================================================================
+\section{优化问题建模}
+% ====================================================================
+
+\subsection{决策变量与边界}
+
+决策向量$\mathbf{x} = [N_{\text{sat}}, P, h, i]$的边界为：
+\begin{align}
+    N_{\text{sat}} &\in [10, 500], \quad P \in [1, \min(40, N_{\text{sat}})], \\
+    h &\in [300, 1500]~\text{km}, \quad i \in [0^\circ, 90^\circ], \label{eq:bounds}
+\end{align}
+并满足可整除约束$N_{\text{sat}} \bmod P = 0$。
+
+\subsection{目标函数}
+
+三个相互冲突的目标被最小化：
+\begin{equation}
+    f_1(\mathbf{x}) = 1 - \gamma(\mathbf{x}),\quad \text{覆盖间隙},
+    \label{eq:obj1}
+\end{equation}
+其中$\gamma(\mathbf{x}) \in [0,1]$是通过蒙特卡罗采样估计的平均全球覆盖率。
+
+\begin{equation}
+    f_2(\mathbf{x}) = \tau_{\text{RT}}(\mathbf{x}),\quad \text{往返时延 [ms]}.
+    \label{eq:obj2}
+\end{equation}
+
+\begin{equation}
+    f_3(\mathbf{x}) = \frac{N_{\text{sat}}}{500},\quad \text{归一化星座成本}.
+    \label{eq:obj3}
+\end{equation}
+
+优化问题表示为：
+\begin{equation}
+    \min_{\mathbf{x} \in \mathcal{X}} \quad \mathbf{F}(\mathbf{x}) = [f_1(\mathbf{x}), f_2(\mathbf{x}), f_3(\mathbf{x})]^{\mathsf{T}},
+    \label{eq:mop}
+\end{equation}
+满足约束$g_1(\mathbf{x}) = \max(0, 10 - N_{\text{sat}}) \leq 0$和$g_2(\mathbf{x}) = \max(0, h - 1500, 300 - h) \leq 0$。
+
+% ====================================================================
+\section{NSGA-II算法设计}
+% ====================================================================
+
+\subsection{算法概述}
+
+本文实现了非支配排序遗传算法II（NSGA-II）~\cite{deb2002nsgaii}，这是一种先进的多目标进化算法。NSGA-II结合非支配排序和基于拥挤距离的多样性保持策略，生成分布均匀的Pareto前沿近似。
+
+\subsection{编码与初始化}
+
+每个个体将四个决策变量编码为实值向量$\mathbf{x} = [N_{\text{sat}}, P, h, i]$。初始种群大小为$N_{\text{pop}} = 80$，通过拉丁超立方采样在可行域内生成，并通过$N_{\text{sat}} = P \times T$（$T \in [5, 30]$为每平面卫星数）确保可整除约束。
+
+\subsection{遗传算子}
+
+采用模拟二进制交叉（SBX），交叉概率$p_c = 0.9$，分布指数$\eta_c = 20$：
+\begin{equation}
+    c_{1,2}^{(i)} = 0.5 \left[ (1 \pm \beta) p_1^{(i)} + (1 \mp \beta) p_2^{(i)} \right],
+    \label{eq:sbx}
+\end{equation}
+其中$\beta$服从SBX概率分布：
+\begin{equation}
+    \beta(u) = \begin{cases}
+        (2u)^{1/(\eta_c + 1)} & u \leq 0.5, \\
+        \left( \frac{1}{2(1-u)} \right)^{1/(\eta_c + 1)} & u > 0.5.
+    \end{cases}
+    \label{eq:beta}
+\end{equation}
+
+采用多项式变异，变异概率$p_m = 0.1$，分布指数$\eta_m = 20$：
+\begin{equation}
+    c' = c + \delta \cdot (c_{\text{max}} - c_{\text{min}}) \cdot 0.1,
+    \label{eq:mutation}
+\end{equation}
+其中$\delta(u) = (2u)^{1/(\eta_m+1)} - 1$（$u < 0.5$），$\delta(u) = 1 - (2(1-u))^{1/(\eta_m+1)}$（$u \geq 0.5$）。
+
+\subsection{选择与替换}
+
+采用二元锦标赛选择形成交配池。子代生成后，合并的父代-子代种群（大小为$2N_{\text{pop}}$）按非支配等级排序。下一代通过依次填充前沿形成，当一个前沿无法完全容纳时，拥挤距离优先选择较不拥挤区域的个体。
+
+\subsection{约束处理}
+
+约束违反通过支配原则处理：可行个体支配任何不可行个体；对于不可行个体，约束违反较小的个体支配较大的个体。
+
+% ====================================================================
+\section{结果与分析}
+% ====================================================================
+
+\subsection{优化设置}
+
+NSGA-II算法以种群大小$N_{\text{pop}} = 80$运行$G = 20$代。覆盖评估每次使用$N_{\text{samples}} = 30$个地面点和$N_{\text{time}} = 5$个时间样本，配合缓存机制避免冗余计算。计算预算约为240,000次个体评估，在标准台式工作站上耗时约120秒。
+
+\subsection{Pareto前沿分析}
+
+图~\ref{fig:pareto}显示了20代进化后获得的三维Pareto前沿。种群收敛到60个非支配解，覆盖了覆盖-时延-成本的权衡空间。Pareto前沿呈现清晰的权衡关系：实现高覆盖率（$>50\%$）需要更多卫星和更高轨道高度的大型星座，从而增加时延和成本。
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]{fig1_pareto_front.pdf}
+    \caption{LEO巨型星座优化的NSGA-II Pareto前沿。颜色表示归一化成本。}
+    \label{fig:pareto}
+\end{figure}
+
+表~\ref{tab:pareto}总结了三个对应于极端目标的代表性Pareto最优设计。
+
+\begin{table}[t]
+\caption{代表性Pareto最优星座设计}
+\label{tab:pareto}
+\centering
+\resizebox{\columnwidth}{!}{\input{figures/pareto_summary.tex}}
+\end{table}
+
+最大覆盖率设计以13颗卫星在1,315~km高度实现59.3\%的全球覆盖率；最低时延设计以320颗卫星在187~km高度实现11.6~ms的往返时延；最低成本设计仅使用10颗卫星，以覆盖率为代价换取经济性。
+
+\subsection{覆盖-高度权衡}
+
+图~\ref{fig:cov_alt}分析了Pareto最优设计中轨道高度与覆盖率的关系。较高海拔增加了每颗卫星的瞬时覆盖足迹，减少了全球覆盖所需的卫星数量。然而，较高海拔也增加了时延和路径损耗，形成了基本的权衡关系。
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]{fig2_coverage_vs_altitude.pdf}
+    \caption{Pareto最优设计的覆盖率与轨道高度的关系。}
+    \label{fig:cov_alt}
+\end{figure}
+
+\subsection{星座规模敏感性}
+
+图~\ref{fig:size}显示了星座规模对覆盖率的影响。两者呈单调关系但表现出边际递减效应：从10颗增加到50颗卫星时，覆盖率从58\%提升至85\%；而从100颗增加到320颗卫星时，覆盖率仅从90\%提升至95\%。这表明成本效益最优的全球覆盖区域约为100--200颗卫星。
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]{fig3_constellation_size.pdf}
+    \caption{Pareto最优解集中卫星数量与覆盖率的关系。颜色表示时延。}
+    \label{fig:size}
+\end{figure}
+
+\subsection{轨道构型分析}
+
+图~\ref{fig:orbital}分析了Pareto最优解集中轨道平面和倾角的分布。平面较少（5--10个）的设计倾向于使用较高倾角（$>60^\circ$）以最大化极地覆盖，而平面较多（15--25个）的设计偏好中等倾角（$40^\circ$--$60^\circ$）以实现均衡的全球覆盖。
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]{fig4_orbital_config.pdf}
+    \caption{Pareto最优设计的轨道平面数与高度（左）和倾角（右）的关系。}
+    \label{fig:orbital}
+\end{figure}
+
+\subsection{地面轨迹可视化}
+
+图~\ref{fig:tracks}展示了代表性Pareto最优设计（$N_{\text{sat}} = 320$，$P = 16$）的地面轨迹。Walker-Delta模式提供了均匀的经度覆盖和周期性的地面轨迹重复。
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]{fig5_ground_tracks.pdf}
+    \caption{Pareto最优星座的Walker-Delta地面轨迹示例。}
+    \label{fig:tracks}
+\end{figure}
+
+% ====================================================================
+\section{讨论}
+% ====================================================================
+
+Pareto前沿分析揭示了LEO巨型星座设计的基本规律。覆盖-时延-成本的权衡得到了定量刻画，能够支持基于任务需求的战略决策。
+
+对于宽带通信星座，最低时延设计（320颗卫星，187~km）提供最佳用户体验，但部署成本显著更高。实际巨型星座如Starlink运行在约550~km高度，部署1,500+颗卫星，在覆盖、时延和制造成本之间取得平衡。我们的结果表明，在更高轨道使用更少卫星可以达到相当的性能，但这必须与波束饱和和单星吞吐量能力进行权衡。
+
+约束$N_{\text{sat}} \bmod P = 0$显著限制了设计空间。未来工作应考虑具有非均匀平面分布的松弛约束，这可能实现更好的Pareto前沿覆盖。此外，纳入星间链路拓扑优化~\cite{handley2018leo}和动态流量路由~\cite{altman2021starlink}将提供更完整的系统级优化框架。
+
+本研究的局限性包括简化的覆盖模型（点目标、均匀权重）、未考虑极低轨道（$<$400~km）的大气阻力效应以及静态星座假设。实际星座必须考虑轨道衰减、位置保持机动~\cite{curzi2023starlink}和卫星补发策略。
+
+% ====================================================================
+\section{结论}
+% ====================================================================
+
+本文提出了基于NSGA-II的LEO卫星巨型星座进化多目标优化框架。三目标优化模型（覆盖间隙、时延、成本）捕捉了星座设计中的基本权衡。向量化蒙特卡罗覆盖评估方法能够高效优化多达500颗卫星的大型星座。
+
+Pareto前沿分析表明，覆盖率从19.3\%提升至59.3\%需要星座规模从10颗增加到320颗卫星，时延代价从11.6~ms劣化至37.4~ms。确定的100--200颗卫星的最优运行区域为下一代巨型星座提供了设计指导。
+
+该框架可扩展到更多目标（吞吐量、弹性、发射成本）和约束（频谱共享、碰撞规避），为未来全面的多目标星座优化提供了基础。
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

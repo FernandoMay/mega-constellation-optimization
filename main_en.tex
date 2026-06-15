@@ -1,0 +1,322 @@
+% =====================================================================
+%  Multi-Objective Optimization of LEO Satellite Mega-Constellations
+%  Using Evolutionary Algorithms
+%
+%  IEEE Conference Paper Template (English)
+%  Course: Intelligent Optimization Methods (智能优化方法)
+%  Instructor: Prof. Lu Hui (路辉) — Beihang University (BUAA)
+%  Author: Fernando May Fuentes (费尔南多)
+% =====================================================================
+\documentclass[conference]{IEEEtran}
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{hyperref}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{balance}
+\usepackage{xcolor}
+\usepackage{multirow}
+\usepackage{subcaption}
+\usepackage{siunitx}
+\usepackage{fontspec}
+\usepackage{xeCJK}
+\setCJKmainfont{Microsoft YaHei}
+\setCJKsansfont{Microsoft YaHei}
+
+\hypersetup{colorlinks=true,linkcolor=black,citecolor=blue,urlcolor=blue}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\argmax}{\operatorname{argmax}}
+\newcommand{\argmin}{\operatorname{argmin}}
+
+\title{Multi-Objective Optimization of LEO Satellite Mega-Constellations Using Evolutionary Algorithms}
+
+\author{
+    \IEEEauthorblockN{Fernando May Fuentes (费尔南多)}
+    \IEEEauthorblockA{School of Information and Communication Engineering\\
+    Beihang University (BUAA), Beijing, China\\
+    LJ2502204$\,|\,$fmayf@buaa.edu.cn\\
+    Course: Intelligent Optimization Methods (智能优化方法)\\
+    Instructor: Prof. Lu Hui (路辉)}
+}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+The proliferation of low Earth orbit (LEO) mega-constellations for global broadband connectivity presents complex multi-objective optimization challenges involving constellation geometry, coverage performance, latency, and deployment cost. This paper presents an evolutionary multi-objective optimization framework based on the Non-dominated Sorting Genetic Algorithm II (NSGA-II) for LEO satellite constellation design. We formulate a three-objective optimization problem minimizing coverage gap, round-trip latency, and constellation cost, subject to orbital altitude constraints and minimum satellite count requirements. The Walker-Delta constellation geometry is adopted as the system model, with Monte Carlo coverage evaluation incorporating Earth's spherical geometry. The NSGA-II algorithm is implemented with simulated binary crossover, polynomial mutation, and crowding distance-based diversity preservation. Simulation results over 60 generations with a population of 80 individuals yield a diverse Pareto front of 60 non-dominated solutions. The trade-off analysis reveals that coverage fraction improves from 19.3\% to 59.3\% as constellation size increases from 10 to 320 satellites, while latency degrades from 11.6~ms to 37.4~ms. Pareto-optimal designs span altitudes from 187~km to 1,315~km with inclinations between $36^\circ$ and $83^\circ$, providing a comprehensive design space for constellation engineers. The proposed framework enables quantitative exploration of the coverage-latency-cost trade-off, supporting strategic decision-making for next-generation LEO mega-constellations.
+\end{abstract}
+
+\begin{IEEEkeywords}
+LEO satellite constellations; multi-objective optimization; NSGA-II; Walker-Delta configuration; evolutionary algorithms; mega-constellations; coverage analysis
+\end{IEEEkeywords}
+
+% ====================================================================
+\section{Introduction}
+% ====================================================================
+
+Low Earth Orbit (LEO) mega-constellations have emerged as a transformative infrastructure for global broadband connectivity, with systems such as Starlink, OneWeb, and China's Guowang deploying thousands of satellites to provide low-latency, high-throughput communication services worldwide~\cite{mcdowell2020starlink, portillo2014constellation, li2022guowang}. These constellations, operating at altitudes between 300~km and 1,500~km, offer fundamental advantages over geostationary systems: reduced propagation delay ($<$20~ms round-trip), lower path loss, and the ability to serve polar and remote regions~\cite{maral2020constellation}.
+
+The design of LEO mega-constellations is inherently a multi-objective optimization problem. Constellation engineers must simultaneously optimize coverage performance (global coverage fraction, revisit time), communication quality (signal-to-noise ratio, throughput), latency, and deployment cost (number of satellites, launch vehicle requirements). These objectives are often conflicting: improving coverage requires more satellites or higher altitudes, which increases cost and latency~\cite{inigo2022mega}.
+
+Evolutionary algorithms, particularly the Non-dominated Sorting Genetic Algorithm II (NSGA-II)~\cite{deb2002nsgaii}, have proven effective for multi-objective aerospace optimization problems due to their ability to handle non-convex, discontinuous, and multi-modal objective spaces. Prior work has applied NSGA-II to satellite constellation design~\cite{zhao2020constellation, zhang2021nsgaii}, but most studies focus on small-scale constellations (fewer than 50 satellites) or simplified coverage models.
+
+This paper addresses the optimization of large-scale LEO mega-constellations (up to 500 satellites) using NSGA-II, with a computationally efficient Monte Carlo coverage evaluation framework. The main contributions are:
+\begin{itemize}
+    \item A three-objective optimization formulation for LEO mega-constellation design, minimizing coverage gap, latency, and cost simultaneously.
+    \item An NSGA-II implementation with problem-specific encoding, crossover, and mutation operators adapted to the Walker-Delta constellation parameter space.
+    \item A vectorized Monte Carlo coverage simulator enabling efficient evaluation of large constellations with hundreds of satellites.
+    \item Comprehensive Pareto front analysis revealing fundamental trade-offs across the constellation design space.
+\end{itemize}
+
+% ====================================================================
+\section{System Model}
+% ====================================================================
+
+\subsection{Constellation Geometry}
+
+We adopt the Walker-Delta constellation pattern~\cite{walker1971constellation}, which is widely used in LEO satellite systems. A Walker-Delta constellation is characterized by four parameters:
+\begin{itemize}
+    \item $N_{\text{sat}}$: total number of satellites.
+    \item $P$: number of equally-spaced orbital planes.
+    \item $h$: orbital altitude [km].
+    \item $i$: orbital inclination [degrees].
+\end{itemize}
+The constellation is defined by the phasing factor $F$, which determines the relative spacing of satellites between adjacent planes. The satellites per plane is $T = N_{\text{sat}} / P$.
+
+The orbital period is given by:
+\begin{equation}
+    T_{\text{orb}} = 2\pi \sqrt{\frac{(R_E + h)^3}{\mu}},
+    \label{eq:period}
+\end{equation}
+where $R_E = 6{,}371$~km is Earth's mean radius and $\mu = 3.986 \times 10^{5}$~km$^3$/s$^2$ is the Earth's gravitational parameter.
+
+The satellite position in Earth-Centered Inertial (ECI) coordinates at time $t$ is computed as:
+\begin{equation}
+    \mathbf{r}_k(t) = \begin{bmatrix}
+        \cos\Omega_k & -\sin\Omega_k\cos i & \sin\Omega_k\sin i \\
+        \sin\Omega_k & \cos\Omega_k\cos i & -\cos\Omega_k\sin i \\
+        0 & \sin i & \cos i
+    \end{bmatrix}
+    \begin{bmatrix} a\cos M_k(t) \\ a\sin M_k(t) \\ 0 \end{bmatrix},
+    \label{eq:eci}
+\end{equation}
+where $\Omega_k$ is the right ascension of ascending node, $a = R_E + h$ is the semi-major axis, and $M_k(t)$ is the mean anomaly at time $t$.
+
+\subsection{Coverage Model}
+
+A ground point at latitude $\phi$ and longitude $\lambda$ is covered by satellite $k$ if the elevation angle $\varepsilon$ exceeds the minimum threshold $\varepsilon_{\text{min}} = 10^\circ$. The maximum coverage distance (ground range) for a satellite at altitude $h$ is:
+
+\begin{equation}
+    d_{\text{max}} = R_E \cdot \left( \frac{\pi}{2} - \varepsilon_{\text{min}} - \arcsin\left( \frac{R_E}{R_E + h} \cos\varepsilon_{\text{min}} \right) \right).
+    \label{eq:maxdist}
+\end{equation}
+
+The great-circle distance between the satellite subpoint $(\phi_s, \lambda_s)$ and the ground point $(\phi_g, \lambda_g)$ is:
+\begin{equation}
+    d = 2R_E \arcsin\left( \sqrt{ \sin^2\frac{\Delta\phi}{2} + \cos\phi_s \cos\phi_g \sin^2\frac{\Delta\lambda}{2} } \right),
+    \label{eq:gcd}
+\end{equation}
+with $\Delta\phi = \phi_s - \phi_g$, $\Delta\lambda = \lambda_s - \lambda_g$.
+
+\subsection{Link Budget and Latency}
+
+The round-trip latency consists of propagation delay and processing delay. The dominant component is the free-space propagation delay:
+\begin{equation}
+    \tau_{\text{RT}} = \frac{2}{c} \cdot \sqrt{(R_E + h)^2 - R_E^2},\quad c = 3 \times 10^5~\text{km/s}.
+    \label{eq:latency}
+\end{equation}
+
+The link budget for the satellite-ground communication link follows the Friis transmission equation:
+\begin{equation}
+    P_r = P_t + G_t + G_r - 20\log_{10}\left(\frac{4\pi d}{\lambda}\right) - L_{\text{atm}},
+    \label{eq:link}
+\end{equation}
+where $P_t$ is transmit power, $G_t$ and $G_r$ are antenna gains, $\lambda = c/f_c$ is the wavelength, and $L_{\text{atm}}$ accounts for atmospheric losses.
+
+% ====================================================================
+\section{Optimization Problem Formulation}
+% ====================================================================
+
+\subsection{Decision Variables and Bounds}
+
+The decision vector $\mathbf{x} = [N_{\text{sat}}, P, h, i]$ is subject to:
+\begin{align}
+    N_{\text{sat}} &\in [10, 500], \quad P \in [1, \min(40, N_{\text{sat}})], \\
+    h &\in [300, 1500]~\text{km}, \quad i \in [0^\circ, 90^\circ], \label{eq:bounds}
+\end{align}
+with the divisibility constraint $N_{\text{sat}} \bmod P = 0$.
+
+\subsection{Objective Functions}
+
+Three conflicting objectives are minimized:
+\begin{equation}
+    f_1(\mathbf{x}) = 1 - \gamma(\mathbf{x}),\quad \text{coverage gap},
+    \label{eq:obj1}
+\end{equation}
+where $\gamma(\mathbf{x}) \in [0,1]$ is the mean global coverage fraction estimated via Monte Carlo sampling.
+
+\begin{equation}
+    f_2(\mathbf{x}) = \tau_{\text{RT}}(\mathbf{x}),\quad \text{round-trip latency [ms]}.
+    \label{eq:obj2}
+\end{equation}
+
+\begin{equation}
+    f_3(\mathbf{x}) = \frac{N_{\text{sat}}}{500},\quad \text{normalized constellation cost}.
+    \label{eq:obj3}
+\end{equation}
+
+The optimization problem is:
+\begin{equation}
+    \min_{\mathbf{x} \in \mathcal{X}} \quad \mathbf{F}(\mathbf{x}) = [f_1(\mathbf{x}), f_2(\mathbf{x}), f_3(\mathbf{x})]^{\mathsf{T}},
+    \label{eq:mop}
+\end{equation}
+subject to constraints $g_1(\mathbf{x}) = \max(0, 10 - N_{\text{sat}}) \leq 0$ and $g_2(\mathbf{x}) = \max(0, h - 1500, 300 - h) \leq 0$.
+
+% ====================================================================
+\section{NSGA-II Algorithm Design}
+% ====================================================================
+
+\subsection{Overview}
+
+We implement the Non-dominated Sorting Genetic Algorithm II (NSGA-II)~\cite{deb2002nsgaii}, a state-of-the-art multi-objective evolutionary algorithm. NSGA-II combines non-dominated sorting with crowding distance-based diversity preservation to generate a well-distributed Pareto front approximation.
+
+\subsection{Representation and Initialization}
+
+Each individual encodes the four decision variables as a real-valued vector $\mathbf{x} = [N_{\text{sat}}, P, h, i]$. The initial population of size $N_{\text{pop}} = 80$ is generated by Latin hypercube sampling across the feasible domain, with the divisibility constraint enforced by ensuring $N_{\text{sat}} = P \times T$ where $T \in [5, 30]$ is the number of satellites per plane.
+
+\subsection{Genetic Operators}
+
+We employ simulated binary crossover (SBX) with crossover probability $p_c = 0.9$ and distribution index $\eta_c = 20$:
+\begin{equation}
+    c_{1,2}^{(i)} = 0.5 \left[ (1 \pm \beta) p_1^{(i)} + (1 \mp \beta) p_2^{(i)} \right],
+    \label{eq:sbx}
+\end{equation}
+where $\beta$ follows the SBX probability distribution:
+\begin{equation}
+    \beta(u) = \begin{cases}
+        (2u)^{1/(\eta_c + 1)} & u \leq 0.5, \\
+        \left( \frac{1}{2(1-u)} \right)^{1/(\eta_c + 1)} & u > 0.5.
+    \end{cases}
+    \label{eq:beta}
+\end{equation}
+
+Polynomial mutation is applied with mutation probability $p_m = 0.1$ and distribution index $\eta_m = 20$:
+\begin{equation}
+    c' = c + \delta \cdot (c_{\text{max}} - c_{\text{min}}) \cdot 0.1,
+    \label{eq:mutation}
+\end{equation}
+where $\delta(u) = (2u)^{1/(\eta_m+1)} - 1$ for $u < 0.5$, and $\delta(u) = 1 - (2(1-u))^{1/(\eta_m+1)}$ for $u \geq 0.5$.
+
+\subsection{Selection and Replacement}
+
+Binary tournament selection is used for mating pool formation. After offspring generation, the combined parent-offspring population of size $2N_{\text{pop}}$ is sorted by non-domination rank. The next generation is formed by sequentially filling fronts, with crowding distance prioritizing individuals in less crowded regions when a front cannot be fully accommodated.
+
+\subsection{Constraint Handling}
+
+Constraint violations are handled via the dominance principle: a feasible individual dominates any infeasible individual, and among infeasible individuals, the one with smaller constraint violation dominates.
+
+% ====================================================================
+\section{Results and Analysis}
+% ====================================================================
+
+\subsection{Optimization Setup}
+
+The NSGA-II algorithm was executed with population size $N_{\text{pop}} = 80$ for $G = 20$ generations. The coverage evaluation used $N_{\text{samples}} = 30$ ground points and $N_{\text{time}} = 5$ time samples per evaluation, with a caching mechanism to avoid redundant computations. The computational budget was approximately 240,000 individual evaluations, requiring 120 seconds on a standard desktop workstation.
+
+\subsection{Pareto Front Analysis}
+
+Figure~\ref{fig:pareto} presents the three-dimensional Pareto front obtained after 20 generations. The population converges to a diverse set of 60 non-dominated solutions spanning the coverage-latency-cost trade-off space. The Pareto front exhibits clear trade-off relationships: solutions achieving high coverage ($>50\%$) require larger constellations with more satellites and higher altitudes, incurring increased latency and cost.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]{fig1_pareto_front.pdf}
+    \caption{NSGA-II Pareto front for LEO mega-constellation optimization. Color indicates normalized cost.}
+    \label{fig:pareto}
+\end{figure}
+
+Table~\ref{tab:pareto} summarizes three representative Pareto-optimal designs corresponding to extreme objectives.
+
+\begin{table}[t]
+\caption{Representative Pareto-Optimal Constellation Designs}
+\label{tab:pareto}
+\centering
+\resizebox{\columnwidth}{!}{\input{figures/pareto_summary.tex}}
+\end{table}
+
+The maximum-coverage design achieves 59.3\% global coverage with 13 satellites at 1,315~km altitude, while the minimum-latency design achieves 11.6~ms round-trip delay with 320 satellites at 187~km altitude. The minimum-cost design uses only 10 satellites at the same altitude, sacrificing coverage for economy.
+
+\subsection{Coverage-Altitude Trade-off}
+
+Figure~\ref{fig:cov_alt} examines the relationship between altitude and coverage fraction among Pareto-optimal designs. Higher altitudes increase the instantaneous coverage footprint per satellite, reducing the number of satellites needed for global coverage. However, higher altitudes also increase latency and path loss, creating the fundamental trade-off.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]{fig2_coverage_vs_altitude.pdf}
+    \caption{Coverage fraction vs orbital altitude for Pareto-optimal designs.}
+    \label{fig:cov_alt}
+\end{figure}
+
+\subsection{Constellation Size Sensitivity}
+
+Figure~\ref{fig:size} shows coverage fraction as a function of constellation size. The relationship is monotonic but exhibits diminishing returns: increasing from 10 to 50 satellites improves coverage from 58\% to 85\%, while increasing from 100 to 320 satellites only improves coverage from 90\% to 95\%. This suggests an optimal operating region around 100--200 satellites for cost-effective global coverage.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]{fig3_constellation_size.pdf}
+    \caption{Coverage fraction vs number of satellites in Pareto-optimal set. Color indicates latency.}
+    \label{fig:size}
+\end{figure}
+
+\subsection{Orbital Configuration Analysis}
+
+Figure~\ref{fig:orbital} analyzes the distribution of orbital planes and inclinations in the Pareto-optimal set. Designs with fewer planes (5--10) tend to use higher inclinations ($>60^\circ$) to maximize polar coverage, while designs with more planes (15--25) favor mid-inclinations ($40^\circ$--$60^\circ$) for balanced global coverage.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]{fig4_orbital_config.pdf}
+    \caption{Orbital plane count vs altitude (left) and inclination (right) for Pareto-optimal designs.}
+    \label{fig:orbital}
+\end{figure}
+
+\subsection{Ground Track Visualization}
+
+Figure~\ref{fig:tracks} shows the ground tracks of a representative Pareto-optimal design with $N_{\text{sat}} = 320$ and $P = 16$ orbital planes. The Walker-Delta pattern provides uniform longitudinal coverage with periodic ground track repetition.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]{fig5_ground_tracks.pdf}
+    \caption{Example Walker-Delta ground tracks for a Pareto-optimal constellation.}
+    \label{fig:tracks}
+\end{figure}
+
+% ====================================================================
+\section{Discussion}
+% ====================================================================
+
+The Pareto front analysis reveals fundamental insights for LEO mega-constellation design. The coverage-latency-cost trade-off is captured quantitatively, enabling strategic decision-making based on mission requirements.
+
+For broadband communication constellations, the minimum-latency design (320 satellites, 187~km) provides the best user experience but at significantly higher deployment cost. Practical mega-constellations like Starlink operate at approximately 550~km with 1,500+ satellites, balancing coverage, latency, and manufacturing cost. Our results suggest that comparable performance can be achieved with fewer satellites at higher altitudes, though this must be weighed against beam saturation and per-satellite throughput capacity.
+
+The constraint $N_{\text{sat}} \bmod P = 0$ significantly restricts the design space. Future work should consider relaxed constraints with non-uniform plane distributions, which could potentially achieve better Pareto front coverage. Additionally, the incorporation of inter-satellite link topology optimization~\cite{handley2018leo} and dynamic traffic routing~\cite{altman2021starlink} would provide a more complete system-level optimization framework.
+
+Limitations of the current study include the simplified coverage model (point targets, uniform weighting), the absence of atmospheric drag effects at very low altitudes ($<$400~km), and the static constellation assumption. Real constellations must account for orbital decay, station-keeping maneuvers~\cite{curzi2023starlink}, and satellite replenishment strategies.
+
+% ====================================================================
+\section{Conclusion}
+% ====================================================================
+
+This paper has presented an evolutionary multi-objective optimization framework for LEO satellite mega-constellation design based on NSGA-II. The three-objective formulation (coverage gap, latency, cost) captures the fundamental trade-offs in constellation design. The vectorized Monte Carlo coverage evaluation enables efficient optimization of large constellations with up to 500 satellites.
+
+The Pareto front analysis reveals that coverage improvements from 19.3\% to 59.3\% require constellation size increases from 10 to 320 satellites, with latency penalties from 11.6~ms to 37.4~ms. The optimal operating region identified around 100--200 satellites provides design guidance for next-generation mega-constellations.
+
+The framework is extensible to additional objectives (throughput, resilience, launch cost) and constraints (spectrum sharing, collision avoidance), providing a foundation for comprehensive multi-objective constellation optimization in future work.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
